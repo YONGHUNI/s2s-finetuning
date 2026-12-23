@@ -10,3 +10,4 @@
 - Record run configurations, software versions, hardware, peak memory and results. Keep training/validation/test periods separate.
 - Review upstream code, commit versions and licenses before importing GraphCast, Pangu or SFNO source or checkpoints.
 - In documentation, logs and commit messages, describe the actual operation and result. Prefer specific terms such as configuration validation, GPU optimizer check and GraphCast training step. Avoid generic labels such as "smoke test", "scaffold" and promotional language unless needed to quote an existing source.
+- For Slurm runs, use the shared run context and name directories by UTC start time, job ID and Git SHA. Record the full commit, lockfile hashes, Hydra configuration and actual measurements. Use a clean tree for scientific experiments; identify dirty development runs explicitly.
