@@ -6,7 +6,7 @@ Fine-tuning AI weather models for S2S atmospheric river forecasting. Forecast ge
 
 The existing [Sapelo2 Nix preset](https://github.com/YONGHUNI/nix-data-science-templates/tree/main/python-pixi-sapelo2) provides Pixi. The Pixi workspace keeps GraphCast dependencies in the `graphcast` environment and Hydra/Submitit in the common environment. No centrally installed Hydra module is required.
 
-Use the [rootless Nix bootstrap](https://github.com/YONGHUNI/rootless-nix-bootstrap) on Sapelo2. The preset stores the Pixi cache and detached environments under `/lscratch/$USER`. The initial `flake.lock` and `pixi.lock` were resolved and committed after the successful Sapelo2 check.
+Use the [rootless Nix bootstrap](https://github.com/YONGHUNI/rootless-nix-bootstrap) on Sapelo2. The preset stores the Pixi cache and detached environments under `/lscratch/$USER`. The initial locks were resolved after the successful Sapelo2 check; adding WeatherNext changes the manifest and requires a new Pixi resolution on Sapelo2. Commit the resulting lock after testing.
 
 ## Sapelo2
 
@@ -70,9 +70,21 @@ pixi run -e graphcast config hydra/launcher=submitit_slurm --cfg hydra -p hydra.
 
 Submitit is a dependency, but its execution on another node is not verified. Use the explicit Slurm script until the node-local Nix and Pixi initialization works with generated jobs.
 
+## First GraphCast update
+
+The trainable backend uses the same [WeatherNext revision](https://github.com/google-deepmind/weathernext/tree/9c034db1ff412d5db6cbe6bb0c5c9afc5a267719) as the inference repository. Its [GraphCast notebook](https://github.com/google-deepmind/weathernext/blob/9c034db1ff412d5db6cbe6bb0c5c9afc5a267719/docs/weathernext1_graph/graphcast_demo.ipynb) documents the native loss/gradient API and normalization wrapper order. The code license is Apache 2.0 and upstream materials are CC BY 4.0 under the pinned GraphCast README; review the dataset attribution and applicable terms. No weights or data are committed here.
+
+```bash
+bash slurm/submit.sh slurm/train_graphcast_step.slurm
+```
+
+This job attempts a single AdamW update using the official operational checkpoint (0.25°, 13 pressure levels), three times from an official HRES example and official normalization statistics. The example is for checking the implementation, not the ERA5 research training or independent verification split. The job downloads the selected assets into `/scratch/$USER/s2s-finetuning/assets` if needed, checks object size and MD5, and records GCS generations and SHA-256 in `input-assets.json`. The GPU allocation is one L40S and 128 GB host RAM; feasibility is not yet measured. The output weights are not a resumable optimizer checkpoint.
+
+Check the resulting log, `metrics/graphcast-step.json` and Slurm exit status. If the environment cannot resolve or the update runs out of memory, keep that failure record and adjust the environment or allocation rather than reporting a successful update.
+
 ## Next work
 
-- Select and pin the trainable GraphCast source, checkpoint, normalization statistics and matching input data. The [official repository](https://github.com/google-deepmind/weathernext/tree/main/docs/weathernext1_graph) now documents GraphCast as WeatherNext 1 Graph. Compare it with [Subich's implementation](https://github.com/csubich/graphcast) before choosing a version.
+- Verify the single-step implementation with official example data. Prepare a versioned ERA5 dataset matching GraphCast's task configuration, and define disjoint research splits before training. Compare memory strategies with [Subich's implementation](https://github.com/csubich/graphcast).
 - Run one actual GraphCast loss/gradient/update, then complete an epoch on a defined training split and verify checkpoint reload.
 - Add native and custom differentiable loss implementations and compare training horizons at a common 42-day evaluation horizon.
 - Profile memory and step time before choosing distributed training or offloading. Add other models only after verifying their training implementations.

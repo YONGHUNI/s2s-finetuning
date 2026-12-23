@@ -1,5 +1,6 @@
 defaults:
   - model: graphcast
+  - data: official_example
   - training: single_step
   - optimizer: adamw
   - loss: native
