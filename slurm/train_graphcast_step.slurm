@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=s2s-gc-step
-#SBATCH --partition=hu_p
+#SBATCH --partition=gpu_p
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
-#SBATCH --gres=gpu:L40S:1
+#SBATCH --gres=gpu:H100:1
 #SBATCH --mem=128G
 #SBATCH --time=02:00:00
 #SBATCH --output=slurm-%j.out
@@ -19,6 +19,7 @@ export NIX_BIN
 nvidia-smi | tee "$S2S_RUN_DIR/nvidia-smi.txt"
 s2s_gpu_monitor_start
 bash slurm/common/ensure_nix.sh
+export XLA_CLIENT_MEM_FRACTION="${XLA_CLIENT_MEM_FRACTION:-0.98}"
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export OPENBLAS_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export JAX_COMPILATION_CACHE_DIR="/lscratch/$USER/s2s-finetuning/jax-cache"

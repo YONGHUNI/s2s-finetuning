@@ -78,15 +78,11 @@ The trainable backend uses the same [WeatherNext revision](https://github.com/go
 bash slurm/submit.sh slurm/train_graphcast_step.slurm
 ```
 
-This job attempts a single AdamW update using the official operational checkpoint (0.25°, 13 pressure levels), three times from an official HRES example and official normalization statistics. The example is for checking the implementation, not the ERA5 research training or independent verification split. The job downloads the selected assets into `/scratch/$USER/s2s-finetuning/assets` if needed, checks object size and MD5, and records GCS generations and SHA-256 in `input-assets.json`. The default training allocation is one L40S and 128 GB host RAM. Development runs encountered GPU out-of-memory errors on L40S and on H100 with the default JAX allocator settings. A single update completed on H100 with `XLA_CLIENT_MEM_FRACTION=0.98`. For another update, request H100 explicitly: 
-
-```bash
-XLA_CLIENT_MEM_FRACTION=0.98 bash slurm/submit.sh --partition=gpu_p --gres=gpu:H100:1 slurm/train_graphcast_step.slurm
-```
+This job attempts a single AdamW update using the official operational checkpoint (0.25°, 13 pressure levels), three times from an official HRES example and official normalization statistics. The example is for checking the implementation, not the ERA5 research training or independent verification split. The job downloads the selected assets into `/scratch/$USER/s2s-finetuning/assets` if needed, checks object size and MD5, and records GCS generations and SHA-256 in `input-assets.json`. The default training allocation is one H100 and 128 GB host RAM, with `XLA_CLIENT_MEM_FRACTION=0.98` unless overridden. Development runs encountered GPU out-of-memory errors on L40S and on H100 with the default JAX allocator settings. A single update completed on H100 with the specified allocator fraction.
 
 The output weights are not a resumable optimizer checkpoint.
 
-Check the resulting log, `metrics/graphcast-step.json` and Slurm exit status. If the environment cannot resolve or the update runs out of memory, keep that failure record and adjust the environment or allocation rather than reporting a successful update.
+Check the resulting log, `metrics/graphcast-step.json`, `metrics/checkpoint-loss.json` and Slurm exit status. Both metrics files and the updated weights are stored in the same run directory. The checkpoint comparison includes the total and changed parameter counts, percentage of changed parameters, before/after losses and relative loss reduction, and the training update count and gradient metrics. If the environment cannot resolve or the update runs out of memory, keep that failure record and adjust the environment or allocation rather than reporting a successful update.
 
 ## Checkpoint verification
 
@@ -100,7 +96,7 @@ The verification job requests one H100. Inspect `metrics/checkpoint-loss.json` i
 
 ## Next work
 
-- Verify the loss comparison on Sapelo2. Prepare a versioned ERA5 dataset matching GraphCast's task configuration, and define disjoint research splits before training. Compare memory strategies with [Subich's implementation](https://github.com/csubich/graphcast).
+- Verify the combined training and loss comparison in one Slurm job. Prepare a versioned ERA5 dataset matching GraphCast's task configuration, and define disjoint research splits before training. Compare memory strategies with [Subich's implementation](https://github.com/csubich/graphcast).
 - Complete an epoch on a defined training split and implement optimizer-state checkpoints for resuming training.
 - Add native and custom differentiable loss implementations and compare training horizons at a common 42-day evaluation horizon.
 - Profile memory and step time before choosing distributed training or offloading. Add other models only after verifying their training implementations.

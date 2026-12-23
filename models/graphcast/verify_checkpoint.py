@@ -14,7 +14,17 @@ def compare_losses(before, after):
     if not all(math.isfinite(x) for x in (before, after)):
         raise ValueError("Both losses must be finite.")
     return {"loss_before_update": before, "loss_after_update": after,
-            "loss_change": after - before, "loss_decreased": after < before}
+            "loss_change": after - before, "loss_decreased": after < before,
+            "loss_reduction_percent": 100 * (before - after) / before if before != 0 else None}
+
+
+def parameter_metrics(total, changed):
+    if total <= 0 or not 0 <= changed <= total:
+        raise ValueError("Invalid parameter counts.")
+    return {"parameter_count": total,
+            "changed_parameter_elements": changed,
+            "unchanged_parameter_elements": total - changed,
+            "changed_parameter_percent": 100 * changed / total}
 
 
 def main():
@@ -57,6 +67,9 @@ def main():
     ):
         raise ValueError("Checkpoint parameter structures differ.")
     changed = sum(int(np.count_nonzero(x != y)) for x, y in zip(a, b))
+    total = sum(x.size for x in a)
+    if total != training["parameter_count"]:
+        raise ValueError("Parameter count differs from the training record.")
     if changed == 0:
         raise ValueError("No parameter changes found in the saved checkpoint.")
     objective = make_objective(original, stats, cfg["training"]["gradient_checkpointing"])
@@ -83,7 +96,14 @@ def main():
         "data_source": manifest["source"],
         "jax_version": jax.__version__,
         "device": str(device),
-        "changed_parameter_elements": changed,
+        **parameter_metrics(total, changed),
+        "training_optimizer_updates": training["optimizer_updates"],
+        "gradient_l2_norm": training["gradient_l2_norm"],
+        "parameter_change_l2_norm": training["parameter_change_l2_norm"],
+        "training_load_seconds": training["load_seconds"],
+        "training_compile_and_update_seconds": training["compile_and_update_seconds"],
+        "gradient_checkpointing": training["gradient_checkpointing"],
+        "optax_version": training["optax_version"],
         "training_logged_loss": training["loss_before_update"],
         "loss_dtype": dtype,
         **compare_losses(before, after),
