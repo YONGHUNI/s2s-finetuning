@@ -27,40 +27,17 @@ def main(cfg):
     if manifest["source"] != "official_hres_example":
         raise ValueError("Only the official HRES example is supported by this entry point.")
 
-    import haiku as hk
     import jax
-    import jax.numpy as jnp
     import numpy as np
     import optax
-    import xarray as xr
-    import xarray_jax
-    from weathernext.utils import autoregressive, casting, checkpoint, data_utils
-    from weathernext.utils import normalization, xarray_tree
-    from weathernext.weathernext1_graph import graphcast
+    from weathernext.utils import checkpoint
+    from models.graphcast.native_loss import load_example, make_objective
 
     device = jax.devices("gpu")[0]
     started = time.perf_counter()
     if cfg.model.checkpoint:
         raise ValueError("The engineering check uses the checkpoint recorded in the manifest.")
-    with Path(manifest["checkpoint"]["path"]).open("rb") as stream:
-        ckpt = checkpoint.load(stream, graphcast.CheckPoint)
-    if ckpt.model_config.resolution != 0.25 or len(ckpt.task_config.pressure_levels) != 13:
-        raise ValueError("The checkpoint must be the 0.25-degree, 13-level operational model.")
-    if "total_precipitation_6hr" in ckpt.task_config.input_variables:
-        raise ValueError("The operational checkpoint must not require precipitation inputs.")
-    with xr.open_dataset(manifest["dataset"]["path"]) as source:
-        if source.sizes["time"] < 3 or source.sizes.get("batch") != 1:
-            raise ValueError("Expected a batch of one with at least three analysis times.")
-        batch = source.isel(time=slice(0, 3)).load()
-    if batch.sizes["lon"] != 1440 or batch.sizes["lat"] != 721:
-        raise ValueError("Example grid must match the operational checkpoint.")
-    inputs, targets, forcings = data_utils.extract_inputs_targets_forcings(
-        batch, target_lead_times=slice("6h", "6h"), **dataclasses.asdict(ckpt.task_config)
-    )
-    if inputs.sizes["time"] != 2 or targets.sizes["time"] != 1:
-        raise ValueError("Expected two input times and one target.")
-    stats = {name: xr.load_dataset(asset["path"])
-             for name, asset in manifest["statistics"].items()}
+    ckpt, inputs, targets, forcings, stats = load_example(manifest)
     params = jax.device_put(ckpt.params, device)
     state = {}
     rng = jax.random.PRNGKey(cfg.seed)
@@ -68,25 +45,7 @@ def main(cfg):
                             weight_decay=cfg.optimizer.weight_decay)
     opt_state = optimizer.init(params)
 
-    # Wrapper order follows the pinned upstream GraphCast training notebook.
-    @hk.transform_with_state
-    def objective(i, t, f):
-        predictor = graphcast.GraphCast(ckpt.model_config, ckpt.task_config)
-        predictor = casting.Bfloat16Cast(predictor)
-        predictor = normalization.InputsAndResiduals(
-            predictor,
-            diffs_stddev_by_level=stats["diffs_stddev_by_level.nc"],
-            mean_by_level=stats["mean_by_level.nc"],
-            stddev_by_level=stats["stddev_by_level.nc"],
-        )
-        predictor = autoregressive.Predictor(
-            predictor, gradient_checkpointing=cfg.training.gradient_checkpointing
-        )
-        loss, diagnostics = predictor.loss(i, t, f)
-        return xarray_tree.map_structure(
-            lambda value: xarray_jax.unwrap_data(value.mean(), require_jax=True),
-            (loss, diagnostics),
-        )
+    objective = make_objective(ckpt, stats, cfg.training.gradient_checkpointing)
 
     @jax.jit
     def update(p, model_state, optimizer_state, i, t, f, key):

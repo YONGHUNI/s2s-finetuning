@@ -40,3 +40,6 @@ export S2S_ASSET_DIR="${S2S_ASSET_DIR:-/scratch/$USER/s2s-finetuning/assets}"
 
 "$NIX_BIN" develop --command pixi run -e graphcast train-step \
     "data.manifest=$S2S_RUN_DIR/input-assets.json" "hydra.run.dir=$S2S_RUN_DIR/hydra" "$@"
+
+# Reload weights in a fresh process to measure the loss after the update.
+"$NIX_BIN" develop --command pixi run -e graphcast verify-checkpoint "$S2S_RUN_DIR"

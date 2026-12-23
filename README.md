@@ -78,14 +78,30 @@ The trainable backend uses the same [WeatherNext revision](https://github.com/go
 bash slurm/submit.sh slurm/train_graphcast_step.slurm
 ```
 
-This job attempts a single AdamW update using the official operational checkpoint (0.25°, 13 pressure levels), three times from an official HRES example and official normalization statistics. The example is for checking the implementation, not the ERA5 research training or independent verification split. The job downloads the selected assets into `/scratch/$USER/s2s-finetuning/assets` if needed, checks object size and MD5, and records GCS generations and SHA-256 in `input-assets.json`. The GPU allocation is one L40S and 128 GB host RAM; feasibility is not yet measured. The output weights are not a resumable optimizer checkpoint.
+This job attempts a single AdamW update using the official operational checkpoint (0.25°, 13 pressure levels), three times from an official HRES example and official normalization statistics. The example is for checking the implementation, not the ERA5 research training or independent verification split. The job downloads the selected assets into `/scratch/$USER/s2s-finetuning/assets` if needed, checks object size and MD5, and records GCS generations and SHA-256 in `input-assets.json`. The default training allocation is one L40S and 128 GB host RAM. Development runs encountered GPU out-of-memory errors on L40S and on H100 with the default JAX allocator settings. A single update completed on H100 with `XLA_CLIENT_MEM_FRACTION=0.98`. For another update, request H100 explicitly: 
+
+```bash
+XLA_CLIENT_MEM_FRACTION=0.98 bash slurm/submit.sh --partition=gpu_p --gres=gpu:H100:1 slurm/train_graphcast_step.slurm
+```
+
+The output weights are not a resumable optimizer checkpoint.
 
 Check the resulting log, `metrics/graphcast-step.json` and Slurm exit status. If the environment cannot resolve or the update runs out of memory, keep that failure record and adjust the environment or allocation rather than reporting a successful update.
 
+## Checkpoint verification
+
+The training script reloads the saved weights in a separate Python process and compares the native loss before and after the update on the same HRES sample. No additional optimizer update is made. To verify an existing run:
+
+```bash
+XLA_CLIENT_MEM_FRACTION=0.98 bash slurm/submit.sh slurm/verify_graphcast_checkpoint.slurm runs/<source-run>
+```
+
+The verification job requests one H100. Inspect `metrics/checkpoint-loss.json` in its new run directory. The two losses use the same forward-only objective and RNG seed. A decrease is evidence for the numerical update on this sample, not independent forecast skill. An unchanged loss can reflect the precision of the native loss. The updated weight file alone cannot resume optimizer state.
+
 ## Next work
 
-- Verify the single-step implementation with official example data. Prepare a versioned ERA5 dataset matching GraphCast's task configuration, and define disjoint research splits before training. Compare memory strategies with [Subich's implementation](https://github.com/csubich/graphcast).
-- Run one actual GraphCast loss/gradient/update, then complete an epoch on a defined training split and verify checkpoint reload.
+- Verify the loss comparison on Sapelo2. Prepare a versioned ERA5 dataset matching GraphCast's task configuration, and define disjoint research splits before training. Compare memory strategies with [Subich's implementation](https://github.com/csubich/graphcast).
+- Complete an epoch on a defined training split and implement optimizer-state checkpoints for resuming training.
 - Add native and custom differentiable loss implementations and compare training horizons at a common 42-day evaluation horizon.
 - Profile memory and step time before choosing distributed training or offloading. Add other models only after verifying their training implementations.
 

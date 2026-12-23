@@ -33,3 +33,4 @@ graphcast = ["graphcast"]
 check-optimizer = "python models/graphcast/check_optimizer.py"
 prepare-example = "python -m models.graphcast.prepare_example"
 train-step = "python -m models.graphcast.train_step"
+verify-checkpoint = "python -m models.graphcast.verify_checkpoint"
