@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=s2s-gc-smoke
+#SBATCH --job-name=s2s-gc-check
 #SBATCH --partition=hu_p
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -28,5 +28,7 @@ mkdir -p "$JAX_COMPILATION_CACHE_DIR"
 "$NIX_BIN" develop --command bash -c '
     set -euo pipefail
     pixi install -e graphcast
-    pixi run -e graphcast smoke
+    pixi run -e graphcast test-config
+    pixi run -e graphcast config
+    pixi run -e graphcast check-optimizer
 '

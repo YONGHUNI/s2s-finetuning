@@ -10,8 +10,16 @@ xarray = "*"
 pyyaml = "*"
 pytest = "*"
 
-# Bootstrap the GraphCast training stack, not the inference-only Earth2Studio API.
-# The upstream model source and compatible versions will be selected after review.
+[pypi-dependencies]
+hydra-core = "==1.3.2"
+hydra-submitit-launcher = "==1.2.0"
+submitit = "==1.5.0"
+
+[tasks]
+config = "python src/s2s_finetuning/config.py"
+test-config = "python -m unittest discover -s tests -v"
+
+# Pin the upstream training implementation after checking its dependencies.
 [feature.graphcast.pypi-dependencies]
 jax = { version = "*", extras = ["cuda13"] }
 dm-haiku = "*"
@@ -21,4 +29,4 @@ optax = "*"
 graphcast = ["graphcast"]
 
 [feature.graphcast.tasks]
-smoke = "python models/graphcast/smoke.py"
+check-optimizer = "python models/graphcast/check_optimizer.py"

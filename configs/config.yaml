@@ -1,0 +1,18 @@
+defaults:
+  - model: graphcast
+  - training: single_step
+  - optimizer: adamw
+  - loss: native
+  - evaluation: s2s
+  - _self_
+
+seed: 0
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: runs/config/${now:%Y%m%d_%H%M%S}
+  sweep:
+    dir: runs/config/${now:%Y%m%d_%H%M%S}
+    subdir: ${hydra.job.num}

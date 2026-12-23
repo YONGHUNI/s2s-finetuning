@@ -1,4 +1,6 @@
-"""Synthetic infrastructure check only; this does not train GraphCast."""
+"""Check a JAX/Optax update on an allocated GPU using a scalar loss."""
+
+import os
 
 import jax
 import jax.numpy as jnp
@@ -6,6 +8,8 @@ import optax
 
 
 def main() -> None:
+    if not os.environ.get("SLURM_JOB_ID"):
+        raise RuntimeError("Run this check in a Slurm GPU allocation.")
     devices = jax.devices("gpu")
     if not devices:
         raise RuntimeError("No GPU detected; run within a Slurm GPU allocation.")
@@ -29,7 +33,7 @@ def main() -> None:
     if not (bool(jnp.isfinite(grad)) and float(after) < float(before)):
         raise RuntimeError("Synthetic gradient/update check failed.")
     print(f"Synthetic loss: {float(before):.6f} -> {float(after):.6f}")
-    print("PASS: GPU gradient and optimizer update (not a GraphCast training step).")
+    print("GPU gradient and optimizer update verified. GraphCast weights were not used.")
 
 
 if __name__ == "__main__":

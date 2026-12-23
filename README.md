@@ -1,63 +1,58 @@
 # s2s-finetuning
 
-Research infrastructure for fine-tuning AI weather models for subseasonal-to-seasonal (S2S) atmospheric river forecasting.
-
-The companion [s2s-ar-forecasting](https://github.com/YONGHUNI/s2s-ar-forecasting) repository owns forecast generation and AR evaluation. This repository owns training and model improvement.
-
-## Status
-
-Initial Sapelo2 development environment and a synthetic JAX/Optax GPU smoke test. GraphCast model training, checkpointing, custom loss, multi-device sharding and 42-day BPTT are **not implemented or validated** yet.
+Fine-tuning AI weather models for S2S atmospheric river forecasting. Forecast generation and AR verification remain in [s2s-ar-forecasting](https://github.com/YONGHUNI/s2s-ar-forecasting).
 
 ## Environment
 
-Based on the [python-pixi-sapelo2 preset](https://github.com/YONGHUNI/nix-data-science-templates/tree/main/python-pixi-sapelo2), with NixOS 26.05 for the base toolchain and Pixi from the preset's separately pinned Nixpkgs revision. Nix provides Pixi; the root Pixi workspace manages model-specific Python stacks.
+The existing [Sapelo2 Nix preset](https://github.com/YONGHUNI/nix-data-science-templates/tree/main/python-pixi-sapelo2) provides Pixi. The Pixi workspace keeps GraphCast dependencies in the `graphcast` environment and Hydra/Submitit in the common environment. No centrally installed Hydra module is required.
 
-- Pixi cache: `/lscratch/$USER/pixi-cache`
-- Detached Pixi environments: `/lscratch/$USER/pixi-envs`
-- Project-local generated settings: `.pixi/config.toml`
-- Use the existing [rootless Nix bootstrap](https://github.com/YONGHUNI/rootless-nix-bootstrap) on Sapelo2; it bridges the host NVIDIA driver.
+Use the [rootless Nix bootstrap](https://github.com/YONGHUNI/rootless-nix-bootstrap) on Sapelo2. The preset stores the Pixi cache and detached environments under `/lscratch/$USER`. Generate and commit `flake.lock` and `pixi.lock` after resolution on Sapelo2; neither lock has been resolved here.
 
-## Quick start (Sapelo2)
+## Sapelo2
 
-Clone from the login node, then request a compute allocation for dependency installation and GPU tests:
+From the repository root, submit the configuration tests and JAX optimizer check:
 
 ```bash
-git clone https://github.com/YONGHUNI/s2s-finetuning.git
-cd s2s-finetuning
-
-sbatch slurm/smoke_graphcast.slurm
+sbatch slurm/check_graphcast.slurm
 ```
 
-The smoke job uses one L40S in `hu_p`, installs the GraphCast named environment, and verifies a synthetic gradient and optimizer update on GPU. It requires an operational rootless Nix install on the allocated node. If the node-local Nix store is missing, follow the bootstrap repository's recovery instructions inside an allocation.
+The job requests one L40S in `hu_p` and checks a scalar loss and optimizer update on GPU. It does not load GraphCast weights or forecast data. If the allocated node lacks a rootless Nix store, follow the bootstrap repository's recovery instructions within a Slurm allocation.
 
-To override GPU type, for example:
-
-```bash
-sbatch --partition=gpu_p --gres=gpu:H100:1 slurm/smoke_graphcast.slurm
-```
-
-Interactive, **inside a Slurm GPU allocation**, from the repository root:
+Inside an initialized Slurm allocation:
 
 ```bash
 nix develop
 pixi install -e graphcast
-pixi run -e graphcast smoke
+pixi run -e graphcast test-config
+pixi run -e graphcast config
+pixi run -e graphcast check-optimizer
 ```
 
-The initial GPU environment uses JAX's CUDA 13 wheels (driver >= 580); the examined L40S/A100/H100 nodes reported driver 590.48.01. The actual combination must be tested on Sapelo2. See [JAX installation](https://docs.jax.dev/en/latest/installation.html).
+JAX currently requests CUDA 13 wheels. The examined Sapelo2 GPUs reported driver 590.48.01; the environment still needs a runtime check.
 
-This initial commit does not contain resolved project lockfiles: generate and commit `flake.lock` and `pixi.lock` after the first successful resolution on Sapelo2. Until then, environment resolution is not fully reproducible. Do not copy lockfiles from a different project or commit generated environments.
+## Experiment configuration
 
-## Research milestones
+Hydra composes the model, training, loss, optimizer and evaluation settings. The `config` task validates these settings and records the resolved configuration under `runs/config/`. It does not launch training.
 
-1. Review [Subich's GraphCast training implementation](https://github.com/csubich/graphcast) and [upstream GraphCast](https://github.com/google-deepmind/graphcast); select a compatible pinned source and checkpoint.
-2. Reproduce a baseline forward pass, then a single GraphCast optimizer step.
-3. Complete a small documented epoch and verify checkpoint save/reload.
-4. Add configurable differentiable losses and a physics-informed objective.
-5. Profile autoregressive training lengths, gradient checkpointing and CPU offloading; validate gradients.
-6. Extend to multi-GPU sharding and investigate 42-day rollouts with full or truncated BPTT.
-7. Evaluate against independent S2S verification data in the companion repository. Add Pangu/SFNO only after their training code and checkpoints are verified.
+```bash
+pixi run -e graphcast config training.rollout_steps=12 training.backprop_steps=12
+pixi run -e graphcast config training.rollout_steps=168 training.backprop_steps=12
+pixi run -e graphcast config --multirun training.rollout_steps=168 training.backprop_steps=1,4,12
+```
 
-See [design notes](docs/design.md).
+Inspect the Submitit launcher settings without submitting a job:
 
-No upstream model code or weights are redistributed here. Their licenses must be reviewed before import.
+```bash
+pixi run -e graphcast config hydra/launcher=submitit_slurm --cfg hydra -p hydra.launcher
+```
+
+Submitit is a dependency, but its execution on another node is not verified. Use the explicit Slurm script until the node-local Nix and Pixi initialization works with generated jobs.
+
+## Next work
+
+- Select and pin the trainable GraphCast source, checkpoint, normalization statistics and matching input data. The [official repository](https://github.com/google-deepmind/weathernext/tree/main/docs/weathernext1_graph) now documents GraphCast as WeatherNext 1 Graph. Compare it with [Subich's implementation](https://github.com/csubich/graphcast) before choosing a version.
+- Run one actual GraphCast loss/gradient/update, then complete an epoch on a defined training split and verify checkpoint reload.
+- Add native and custom differentiable loss implementations and compare training horizons at a common 42-day evaluation horizon.
+- Profile memory and step time before choosing distributed training or offloading. Add other models only after verifying their training implementations.
+
+See [design notes](docs/design.md). No upstream code, model weights or data are redistributed in this repository.

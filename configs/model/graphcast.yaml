@@ -1,0 +1,4 @@
+name: graphcast
+backend: jax
+step_hours: 6
+checkpoint: null

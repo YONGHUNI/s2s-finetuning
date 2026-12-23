@@ -15,9 +15,11 @@ logs/
 slurm-*.out
 *.out
 *.err
-runs/
+/runs/
+/multirun/
+/outputs/
 checkpoints/
-data/
+/data/
 *.nc
 *.zarr/
 *.ckpt
