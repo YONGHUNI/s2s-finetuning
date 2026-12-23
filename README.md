@@ -16,7 +16,14 @@ From the repository root, submit the configuration tests and JAX optimizer check
 sbatch slurm/check_graphcast.slurm
 ```
 
-The job requests one L40S in `hu_p` and checks a scalar loss and optimizer update on GPU. It does not load GraphCast weights or forecast data. If the allocated node lacks a rootless Nix store, follow the bootstrap repository's recovery instructions within a Slurm allocation.
+The job requests one L40S in `hu_p` and checks a scalar loss and optimizer update on GPU. It does not load GraphCast weights or forecast data. The job initializes `/lscratch/$USER/.nix` if needed, using the existing bootstrap checkout at `$HOME/rootless-nix-bootstrap` (override with `BOOTSTRAP_DIR`). It reuses an initialized store and serializes bootstrap with the same shared lock as `s2s-ar-forecasting`. If the checkout is missing, clone it before submitting. An existing store that fails to run Nix is reported as an error rather than automatically replaced.
+
+```bash
+# Only if the bootstrap checkout is missing:
+git clone https://github.com/YONGHUNI/rootless-nix-bootstrap.git "$HOME/rootless-nix-bootstrap"
+```
+
+Keep the Nix Store node-local: previous Sapelo2 tests found slower metadata operations on shared storage and encountered Lustre extended-attribute errors. Pixi environments and caches remain node-local. The first job can take longer while dependencies are installed.
 
 Inside an initialized Slurm allocation:
 
